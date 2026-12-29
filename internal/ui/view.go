@@ -150,7 +150,7 @@ func (m Model) renderRow(r *row, selected bool) string {
 }
 
 func renderState(r *row) string {
-	b := r.blockers()
+	b := append(r.losses(), r.blockers()...)
 	style := warn
 	switch {
 	case len(b) == 0:
@@ -168,7 +168,7 @@ func (m Model) detail() string {
 		return ""
 	}
 	r := m.visible[m.cursor]
-	s := "  " + strings.Join(append(r.blockers(), r.repo.Path), "  ")
+	s := "  " + strings.Join(append(append(r.losses(), r.blockers()...), r.repo.Path), "  ")
 	for _, err := range []error{r.stateErr, r.usageErr} {
 		if err != nil {
 			s += "  " + strings.Join(strings.Fields(err.Error()), " ")
@@ -186,21 +186,28 @@ func (m Model) help() string {
 
 func (m Model) confirmLines() []string {
 	var total int64
+	lossy := 0
 	for _, r := range m.targets {
 		total += r.usage.Total
+		if len(r.losses()) > 0 {
+			lossy++
+		}
 	}
 	lines := []string{
 		bold.Render(fmt.Sprintf("  %d件（%s）をごみ箱へ移します", len(m.targets), formatSize(total))),
 		faint.Render("  .envなど、gitがignoreしているファイルも一緒に移ります"),
-		"",
 	}
+	if lossy > 0 {
+		lines = append(lines, danger.Render(fmt.Sprintf("  うち%d件は、commitやpushをしていない内容がここにしかありません", lossy)))
+	}
+	lines = append(lines, "")
 	h := max(1, m.height-len(lines)-3)
 	shown := m.targets
 	if len(shown) > h {
 		shown = shown[:h-1]
 	}
 	for _, r := range shown {
-		lines = append(lines, "  "+left(formatSize(r.usage.Total), sizeWidth)+"  "+r.repo.Name)
+		lines = append(lines, "  "+left(formatSize(r.usage.Total), sizeWidth)+"  "+r.repo.Name+"  "+warn.Render(strings.Join(r.losses(), " ")))
 	}
 	if n := len(m.targets) - len(shown); n > 0 {
 		lines = append(lines, fmt.Sprintf("  ほか%d件", n))

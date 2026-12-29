@@ -39,7 +39,7 @@ func clone(t *testing.T) string {
 	return work
 }
 
-func TestBlockers(t *testing.T) {
+func TestLossesAndObstacles(t *testing.T) {
 	commit := func(t *testing.T, d string) { run(t, d, "commit", "-q", "--allow-empty", "-m", "local") }
 	cases := map[string]struct {
 		setup func(t *testing.T, dir string)
@@ -83,8 +83,8 @@ func TestBlockers(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := s.Blockers(); !slices.Equal(got, c.want) {
-				t.Errorf("Blockers() = %q, want %q", got, c.want)
+			if got := append(s.Losses(), s.Obstacles()...); !slices.Equal(got, c.want) {
+				t.Errorf("got %q, want %q", got, c.want)
 			}
 			if time.Since(s.Operated).Abs() > time.Hour {
 				t.Errorf("Operated = %v", s.Operated)
@@ -100,8 +100,8 @@ func TestEmptyRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Blockers(); !slices.Equal(got, []string{"remoteなし"}) || s.Branch != "main" {
-		t.Errorf("state = %+v, blockers = %q", s, got)
+	if got := s.Losses(); !slices.Equal(got, []string{"remoteなし"}) || s.Branch != "main" {
+		t.Errorf("state = %+v, losses = %q", s, got)
 	}
 }
 
@@ -113,7 +113,7 @@ func TestLinkedWorktreeIsBlocked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !s.Linked || len(s.Blockers()) == 0 {
+	if !s.Linked || len(s.Obstacles()) == 0 {
 		t.Errorf("state = %+v", s)
 	}
 }

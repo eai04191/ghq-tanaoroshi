@@ -38,7 +38,8 @@ type row struct {
 	usageErr error
 }
 
-// blockers は消せない理由を返す。調べ終わるまでは消せない。
+// blockers は選択も削除もできない理由を返す。調べ終わるまでは選べない。
+// 失われるものがあるだけなら選べる。確認画面で内容を示す。
 func (r *row) blockers() []string {
 	switch {
 	case !r.inspected:
@@ -46,7 +47,7 @@ func (r *row) blockers() []string {
 	case r.stateErr != nil:
 		return []string{"状態を取得できない"}
 	}
-	b := r.state.Blockers()
+	b := r.state.Obstacles()
 	switch {
 	case !r.measured:
 		// 計測中はディレクトリを開いているため、ごみ箱への移動が失敗しうる
@@ -56,6 +57,17 @@ func (r *row) blockers() []string {
 	}
 	return b
 }
+
+// losses は消すと失われるものを返す。
+func (r *row) losses() []string {
+	if !r.inspected || r.stateErr != nil {
+		return nil
+	}
+	return r.state.Losses()
+}
+
+// safe は、消しても失うものがないと確かめられたかを返す。
+func (r *row) safe() bool { return len(r.blockers()) == 0 && len(r.losses()) == 0 }
 
 // touched は最後に触った時刻。gitの操作とファイルの更新の新しい方。
 func (r *row) touched() (time.Time, bool) {
@@ -320,7 +332,7 @@ func (m *Model) toggleAll() {
 	var safe []*row
 	mark := false
 	for _, r := range m.visible {
-		if len(r.blockers()) == 0 {
+		if r.safe() {
 			safe = append(safe, r)
 			mark = mark || !r.marked
 		}
@@ -363,18 +375,25 @@ func (m *Model) askDelete() {
 			return
 		}
 	}
+	// 件数が多くて省略されても見落とさないよう、失うものがあるリポジトリを先に並べる
+	slices.SortStableFunc(targets, func(a, b *row) int {
+		return cmp.Compare(min(len(b.losses()), 1), min(len(a.losses()), 1))
+	})
 	m.mode, m.targets = modeConfirm, targets
 }
 
 // trashNext は次の1件を移す。一覧を開いてから変更された場合に備え、直前にもう一度調べる。
 func (m *Model) trashNext() tea.Cmd {
-	r, deps := m.targets[m.done], m.deps
+	r, deps, confirmed := m.targets[m.done], m.deps, m.targets[m.done].losses()
 	return func() tea.Msg {
 		s, err := deps.Inspect(r.repo.Path)
 		if err != nil {
 			return trashedMsg{r, err}
 		}
-		if b := s.Blockers(); len(b) > 0 {
+		if b := s.Obstacles(); len(b) > 0 {
+			return trashedMsg{r, errors.New("確認後に状態が変わりました: " + strings.Join(b, " "))}
+		}
+		if b := s.Losses(); len(b) > 0 && !slices.Equal(b, confirmed) {
 			return trashedMsg{r, errors.New("確認後に状態が変わりました: " + strings.Join(b, " "))}
 		}
 		return trashedMsg{r, deps.Trash(r.repo.Path)}
@@ -413,7 +432,7 @@ func (m *Model) trashed(msg trashedMsg) tea.Cmd {
 }
 
 func (m *Model) matches(r *row) bool {
-	if m.safeOnly && len(r.blockers()) > 0 {
+	if m.safeOnly && !r.safe() {
 		return false
 	}
 	if min := sizeSteps[m.sizeStep]; min > 0 && (!r.known || r.usage.Total < min) {

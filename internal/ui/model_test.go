@@ -145,13 +145,45 @@ func TestBlockedCannotBeDeleted(t *testing.T) {
 	if m = press(m, "d"); m.mode != modeList || m.notice == "" {
 		t.Error("調べ終わる前は消せないはず")
 	}
+	f.states["dirty"] = gitstate.State{Worktrees: 1}
 	m = press(drain(m, m.Init()), "d") // 先頭はdirty
-	if m.mode != modeList || !strings.Contains(m.notice, "変更2") {
+	if m.mode != modeList || !strings.Contains(m.notice, "worktree1") {
 		t.Errorf("notice = %q", m.notice)
 	}
-	if m = press(m, " "); m.rows[slices.IndexFunc(m.rows, func(r *row) bool { return r.repo.Name == "dirty" })].marked {
+	if shown, _ := func() ([]*row, int) { m := press(m, " "); return m.marked() }(); len(shown) > 0 {
 		t.Error("選択できないはず")
 	}
+}
+
+func TestLossyCanBeSelectedAndDeleted(t *testing.T) {
+	f := newFake()
+	m := f.model()
+	m = press(drain(m, m.Init()), "s", "s", " ", "G", "k", " ", "d") // 名前順でbig-newとdirtyを選ぶ
+	view := ansi.Strip(m.View().Content)
+	if !strings.Contains(view, "うち1件") || !strings.Contains(view, "変更2") {
+		t.Errorf("失うものが示されていない:\n%s", view)
+	}
+	press(m, "y")
+	expect(t, f.trashed, "dirty", "big-new") // 失うものがある方を先に並べる
+}
+
+func TestLossesAddedAfterConfirmStopDelete(t *testing.T) {
+	f := newFake()
+	m := f.model()
+	m = press(drain(m, m.Init()), "d")
+	f.states["dirty"] = gitstate.State{Changes: 3}
+	m = press(m, "y")
+	expect(t, f.trashed)
+	if !strings.Contains(m.notice, "変更3") {
+		t.Errorf("notice = %q", m.notice)
+	}
+}
+
+func TestSelectAllSkipsLossy(t *testing.T) {
+	f := newFake()
+	m := f.model()
+	press(drain(m, m.Init()), "a", "d", "y")
+	expect(t, f.trashed, "big-new", "big-old", "small-old")
 }
 
 func TestStateIsRecheckedBeforeDelete(t *testing.T) {

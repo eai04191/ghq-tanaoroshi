@@ -25,14 +25,14 @@ type State struct {
 	Operated  time.Time // 最後にHEADが動いた時刻。reflogがなければゼロ値
 }
 
-// Blockers は、このリポジトリを消してはいけない理由を返す。空なら消してよい。
+// Losses は、消すと手元から失われるものを返す。
 //
 // 判定は手元のリモート追跡ブランチに基づき、fetchはしない。次は検出しない。
 //   - tagだけから辿れるcommit。リモートで消えたブランチのtagが大半で、ほぼ全件が該当してしまうため
 //   - submoduleの別ブランチにある未pushのcommitと、ignoreされたファイル
 //
 // どちらも、ごみ箱から戻せることを前提に許容している。
-func (s State) Blockers() []string {
+func (s State) Losses() []string {
 	var b []string
 	if s.Changes > 0 {
 		b = append(b, fmt.Sprintf("変更%d", s.Changes))
@@ -45,6 +45,12 @@ func (s State) Blockers() []string {
 	if s.Stashes > 0 {
 		b = append(b, fmt.Sprintf("stash%d", s.Stashes))
 	}
+	return b
+}
+
+// Obstacles は、消すと別の場所にあるworktreeや本体を壊してしまう理由を返す。
+func (s State) Obstacles() []string {
+	var b []string
 	if s.Worktrees > 0 {
 		b = append(b, fmt.Sprintf("worktree%d", s.Worktrees))
 	}
