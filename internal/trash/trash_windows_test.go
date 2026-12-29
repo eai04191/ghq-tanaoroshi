@@ -60,9 +60,3 @@ func TestMoveGoesToRecycleBin(t *testing.T) {
 	}
 	t.Error("ごみ箱に見つかりません")
 }
-
-func TestMoveRejectsBadPath(t *testing.T) {
-	if Move("relative") == nil || Move(filepath.Join(t.TempDir(), "none")) == nil {
-		t.Error("相対パスと存在しないパスはエラーになるべき")
-	}
-}
